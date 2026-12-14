@@ -281,7 +281,53 @@ static int parse_visuals(map_reader_t *r, map_data_t *m) {
         quad->color_env = word(src, 36);
         quad->color_env_offset = word(src, 37);
       }
+    } else if (l->type == 10) {
+      /* DDNet's client plays version 1-2 sound layers only. */
+      l->sound = -1;
+      if (len < 28 || word(p, 3) < 1 || word(p, 3) > 2 || word(p, 4) <= 0)
+        continue;
+      const unsigned char *data = raw_data(r, word(p, 5), 0);
+      if (!data)
+        continue;
+      size_t count = r->raw_lengths[word(p, 5)] / 52;
+      if ((size_t)word(p, 4) < count)
+        count = (size_t)word(p, 4);
+      if (!count)
+        continue;
+      l->sources = calloc(count, sizeof(*l->sources));
+      if (!l->sources)
+        return 0;
+      l->num_sources = (int)count;
+      l->sound = word(p, 6);
+      for (size_t k = 0; k < count; ++k) {
+        int32_t *dst = &l->sources[k].x;
+        for (int j = 0; j < 13; ++j)
+          dst[j] = word(data + k * 52, j);
+      }
     }
+  }
+  start = find_type(r, 7, &m->num_sounds);
+  m->sounds = calloc((size_t)m->num_sounds, sizeof(*m->sounds));
+  if (m->num_sounds && !m->sounds)
+    return 0;
+  for (int i = 0; i < m->num_sounds; ++i) {
+    size_t len = 0;
+    const unsigned char *p = item(r, start + i, &len, NULL);
+    if (!p || len < 16)
+      continue;
+    map_sound_t *sound = &m->sounds[i];
+    sound->external = word(p, 1);
+    sound->name = raw_string(r, word(p, 2));
+    if (sound->external)
+      continue;
+    const unsigned char *data = raw_data(r, word(p, 3), 1);
+    if (!data)
+      continue;
+    sound->size = r->raw_lengths[word(p, 3)];
+    sound->data = malloc(sound->size);
+    if (!sound->data)
+      return 0;
+    memcpy(sound->data, data, sound->size);
   }
   start = find_type(r, 4, &m->num_groups);
   m->groups = calloc((size_t)m->num_groups, sizeof(*m->groups));
@@ -610,7 +656,14 @@ void free_map_data(map_data_t *map_data) {
     for (int i = 0; i < map_data->num_layers; ++i) {
       free(map_data->layers[i].tiles);
       free(map_data->layers[i].quads);
+      free(map_data->layers[i].sources);
     }
+  if (map_data->sounds)
+    for (int i = 0; i < map_data->num_sounds; ++i) {
+      free(map_data->sounds[i].name);
+      free(map_data->sounds[i].data);
+    }
+  free(map_data->sounds);
   free(map_data->images);
   free(map_data->groups);
   free(map_data->layers);

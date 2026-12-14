@@ -212,8 +212,25 @@ typedef struct map_group_t {
   int use_clipping, clip_x, clip_y, clip_w, clip_h;
 } map_group_t;
 
+/* A sound layer's source (DDNet's CSoundSource). shape: 0 = rectangle
+ * (width, height in 22.10), 1 = circle (radius in world units). */
+typedef struct map_sound_source_t {
+  int32_t x, y; /* 22.10 */
+  int32_t loop, pan, time_delay, falloff;
+  int32_t pos_env, pos_env_offset, sound_env, sound_env_offset;
+  int32_t shape, shape_a, shape_b;
+} map_sound_source_t;
+
+/* A sample in the map: embedded Opus data, or the name of mapres/<name>.opus. */
+typedef struct map_sound_t {
+  int external;
+  char *name;
+  uint8_t *data;
+  size_t size;
+} map_sound_t;
+
 typedef struct map_layer_t {
-  int type, flags; /* 2 = tiles, 3 = quads; flags bit 0 = detail */
+  int type, flags; /* 2 = tiles, 3 = quads, 10 = sounds; flags bit 0 = detail */
   int tile_flags; /* nonzero for physics layers */
   int image; /* -1 = untextured */
   int width, height;
@@ -221,6 +238,9 @@ typedef struct map_layer_t {
   map_tile_t *tiles;
   int num_quads;
   map_quad_t *quads;
+  int sound; /* sound layers (version 1-2 only): index into sounds, -1 = none */
+  int num_sources;
+  map_sound_source_t *sources;
 } map_layer_t;
 
 typedef struct map_env_point_t {
@@ -245,8 +265,9 @@ typedef struct map_data_t {
   int num_settings;
   char **settings;
 
-  int num_images, num_groups, num_layers, num_envelopes, num_env_points;
+  int num_images, num_groups, num_layers, num_envelopes, num_env_points, num_sounds;
   map_image_t *images;
+  map_sound_t *sounds;
   map_group_t *groups;
   map_layer_t *layers;
   map_envelope_t *envelopes;
